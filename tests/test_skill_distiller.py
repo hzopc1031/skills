@@ -395,6 +395,31 @@ class ContentTests(unittest.TestCase):
         c.write_json(package / "acceptance.json", acceptance)
         self.assertFalse(c.validate(package, self.work)["acceptance_evidence_complete"])
 
+    def test_boundary_case_cannot_disguise_reused_transfer_input(self):
+        package = self.ready()
+        acceptance = c.read_json(package / "acceptance.json")
+        acceptance["cases"][1]["input"] = "  " + acceptance["cases"][0]["input"] + "  "
+        acceptance["cases"].append({**acceptance["cases"][0], "kind": "boundary", "input": "缺少输入"})
+        c.write_json(package / "acceptance.json", acceptance)
+        report = c.validate(package, self.work)
+        self.assertFalse(report["acceptance_evidence_complete"])
+        self.assertFalse(report["installable"])
+
+    def test_each_transfer_input_must_differ_from_all_normal_inputs(self):
+        package = self.ready()
+        acceptance = c.read_json(package / "acceptance.json")
+        acceptance["cases"].append({**acceptance["cases"][0], "input": "表B"})
+        c.write_json(package / "acceptance.json", acceptance)
+        self.assertFalse(c.validate(package, self.work)["installable"])
+
+    def test_multiple_distinct_normal_and_transfer_inputs_remain_valid(self):
+        package = self.ready()
+        acceptance = c.read_json(package / "acceptance.json")
+        acceptance["cases"].append({**acceptance["cases"][0], "input": "表C"})
+        acceptance["cases"].append({**acceptance["cases"][1], "input": "表D"})
+        c.write_json(package / "acceptance.json", acceptance)
+        self.assertTrue(c.validate(package, self.work)["installable"])
+
     def test_network_snapshot_cache_and_refresh(self):
         args = argparse.Namespace(inputs=["https://example.org/guide"], work=str(self.work), origin=None,
                                   title=None, author=None, published=None, encoding=None, refresh=False)

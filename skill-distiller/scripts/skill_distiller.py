@@ -19,7 +19,7 @@ from urllib.parse import parse_qsl, quote, unquote, urljoin, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 sys.dont_write_bytecode = True
-VERSION = "1.2.0"
+VERSION = "1.2.1"
 MANAGED_OWNERS = {"skill-distiller", "content-to-skill"}
 DEFAULT_ROOT = Path.home() / (".dsh" if sys.platform == "win32" else ".agents") / "skills"
 MAX_BYTES = 8 * 1024 * 1024
@@ -602,8 +602,10 @@ def validate(candidate: Path, work: Path | None = None, structure_only: bool = F
                 if case.get("result") != "pass" or not all(isinstance(case.get(k), str) and case[k].strip() for k in ("input", "expected", "observed")):
                     raise ValueError("failed/incomplete acceptance case")
                 relative_file(candidate, case.get("evidence", ""))
-            if len({item["input"].strip() for item in cases}) < 2:
-                raise ValueError("transfer input must differ from normal input")
+            normal_inputs = {item["input"].strip() for item in cases if item.get("kind") == "normal"}
+            transfer_inputs = {item["input"].strip() for item in cases if item.get("kind") == "transfer"}
+            if normal_inputs & transfer_inputs:
+                raise ValueError("every transfer input must differ from all normal inputs")
             acceptance_complete = True
         except (ValueError, OSError, KeyError, TypeError) as error:
             errors.append("acceptance: " + str(error))

@@ -2,6 +2,8 @@
 
 1.1.0 更名为 skill-distiller；读取时兼容旧 content-to-skill 的管理标记和安装收据，新记录使用新名称。旧资料快照无需重新导入。
 
+1.2.0 增加痛点入口；`evidence.json` 的 schema_version 仍为 1。`entry` 为 `material` 或 `problem`，旧记录缺省按 `material` 读取。`problem` 入口必须在 `sources` 内保留 `problem_source` 对应的真实需求快照，且至少一条需求/验收规则关联到该快照的分段；不要求外部教程或现成解法。
+
 `draft` 生成候选目录及 `evidence.json`。后者是本工具的来源记录，不属于 Agent Skills 必填字段。
 
 ```json
@@ -21,6 +23,14 @@
 ```
 
 `basis` 可选 `source`、`official`、`adaptation`、`inference`。source/official 指向已导入快照中的 section；本机适配或推断写清理由。校验器检查分段哈希与引用存在，agent 核对该分段是否真正支持规则。不能为了通过校验填入无关来源。
+
+痛点模式会额外写入：
+
+```json
+{"entry": "problem", "problem_source": "src-实际需求快照ID"}
+```
+
+本地需求快照可以是唯一输入；例如把“交接后应能明确下一项任务”的要求关联到问题记录，原创的状态组织、脚本或恢复步骤用 `inference` 说明设计依据。需求来源与方案有效性是两种证据，后者必须有实现和使用验证。原始需求中的隐私不随候选复制到公共目录。
 
 `known_gaps` 记录一般限制；不能完成核心行为的资料缺口放 `blocking_gaps`，清空前不能入库。移除缺口应有实际补充或范围调整的依据。
 

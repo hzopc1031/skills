@@ -168,6 +168,95 @@ class ContentTests(unittest.TestCase):
         self.assertEqual(c.read_json(package / "evidence.json")["sources"], [a, b])
         self.assertFalse(c.validate(package, self.work)["installable"])
 
+    def problem_draft(self, sources=None):
+        brief = self.base / "用户麻烦.md"
+        brief.write_text("# 用户痛点\n\n换Agent就要重复交代项目。\n\n目标：新Agent能读回下一项未完成任务。\n", encoding="utf-8")
+        result = c.draft(argparse.Namespace(
+            name="project-handoff", work=str(self.work), mode="workflow",
+            description="准备可验证的项目交接材料。", source=sources or [], problem=brief))
+        return result, brief
+
+    def ready_problem(self):
+        result, _ = self.problem_draft()
+        package = Path(result["candidate"])
+        (package / "SKILL.md").write_text(
+            '---\nname: project-handoff\ndescription: "准备可验证的项目交接材料。"\n---\n\n'
+            '# 项目交接\n\n记录下一项未完成任务，交接时读回确认。\n\n[输入出处](references/sources.md)\n', encoding="utf-8")
+        evidence = c.read_json(package / "evidence.json")
+        sid = evidence["problem_source"]
+        _, rec = c.source_record(self.work, sid)
+        evidence["claims"] = [
+            {"rule": "读回下一项未完成任务", "basis": "source", "source_id": sid,
+             "section_id": rec["sections"][0]["id"]},
+            {"rule": "将下一步保存在交接记录", "basis": "inference",
+             "reason": "针对重复交代问题设计，具体行为须另行实测；此处是校验门槛夹具"}]
+        c.write_json(package / "evidence.json", evidence)
+        self.accept(package)
+        return package
+
+    def test_problem_only_cli_needs_no_tutorial_and_stays_a_scaffold(self):
+        brief = self.base / "没有现成教程.md"
+        brief.write_text("重复交代很麻烦。\n由Agent设计解法，验收时新会话应能读回下一步。", encoding="utf-8")
+        process = subprocess.run(
+            [sys.executable, "-B", str(MODULE), "draft", "--name", "pain-point-example",
+             "--mode", "workflow", "--description", "从具体问题设计可复用方法。",
+             "--problem", str(brief), "--work", str(self.work)],
+            capture_output=True, text=True, encoding="utf-8", timeout=20)
+        self.assertEqual(process.returncode, 0, process.stderr)
+        result = json.loads(process.stdout)
+        self.assertEqual(result["entry"], "problem")
+        self.assertEqual(result["status"], "scaffold_needs_agent_synthesis")
+        directory, rec = c.source_record(self.work, result["problem_source"])
+        self.assertEqual((directory / "source.md").read_text(encoding="utf-8"), brief.read_text(encoding="utf-8"))
+        self.assertEqual(len(c.catalog(self.work)["sources"]), 1)
+        self.assertFalse(c.validate(Path(result["candidate"]), self.work)["installable"])
+
+    def test_problem_evidence_is_valid_and_tampering_is_detected(self):
+        package = self.ready_problem()
+        self.assertTrue(c.validate(package, self.work)["installable"])
+        ev = c.read_json(package / "evidence.json")
+        directory, _ = c.source_record(self.work, ev["problem_source"])
+        (directory / "source.md").write_text("篡改后的需求", encoding="utf-8")
+        self.assertFalse(c.validate(package, self.work)["provenance_pass"])
+
+    def test_problem_entry_must_retain_the_problem_mapping(self):
+        package = self.ready_problem()
+        ev = c.read_json(package / "evidence.json")
+        ev["problem_source"] = "src-" + "0" * 20
+        c.write_json(package / "evidence.json", ev)
+        self.accept(package)
+        report = c.validate(package, self.work)
+        self.assertFalse(report["provenance_pass"])
+        self.assertTrue(any("problem source" in e for e in report["errors"]))
+
+    def test_problem_can_use_optional_materials_but_must_cite_the_need(self):
+        sid, _ = self.ingest("# 可选参考\n\n一种已有状态记录方式。")
+        result, _ = self.problem_draft([sid])
+        package = Path(result["candidate"])
+        ev = c.read_json(package / "evidence.json")
+        self.assertEqual(set(ev["sources"]), {sid, result["problem_source"]})
+        _, rec = c.source_record(self.work, sid)
+        ev["claims"] = [{"rule": "记录状态", "basis": "source", "source_id": sid,
+                         "section_id": rec["sections"][0]["id"]}]
+        c.write_json(package / "evidence.json", ev)
+        report = c.validate(package, self.work)
+        self.assertTrue(any("requirement" in e for e in report["errors"]))
+
+    def test_draft_without_any_input_does_not_create_candidate(self):
+        with self.assertRaisesRegex(ValueError, "--source or a local --problem"):
+            c.draft(argparse.Namespace(name="empty-case", work=str(self.work), mode="workflow",
+                                      description="无输入。", source=[], problem=None))
+        self.assertFalse((self.work / "candidates" / "empty-case").exists())
+
+    def test_problem_missing_or_url_never_fetches_network(self):
+        with patch.object(c, "fetch_url", side_effect=AssertionError("problem input must stay local")):
+            for brief in (self.base / "missing.md", "https://example.org/guide.md"):
+                with self.subTest(brief=str(brief)):
+                    with self.assertRaisesRegex(ValueError, "existing local problem brief"):
+                        c.draft(argparse.Namespace(name="missing-problem", work=str(self.work), mode="workflow",
+                                                  description="缺少输入。", source=[], problem=brief))
+        self.assertFalse((self.work / "candidates" / "missing-problem").exists())
+
     def test_source_tampering_blocks_validation(self):
         package = self.ready()
         sid = c.read_json(package / "evidence.json")["sources"][0]

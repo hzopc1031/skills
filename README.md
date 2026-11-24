@@ -3,7 +3,7 @@
 把可复用的工作方法整理成 Agent Skills，让 AI 按明确边界处理任务，并说明做了什么、哪些还需要确认。
 
 - **少重复交代规则**：每个 Skill 独立包含入口说明、参考资料和必要脚本。
-- **把教程沉淀成技能**：从文章、帖子正文和指南中提炼可复用方法，保留来源，验证后再入库或更新已有技能。
+- **把方法和问题解决能力沉淀成技能**：既能提炼教程、现成方案和实践经验，也能从痛点出发，由 Agent 自己设计、实现并验证解法；没有现成教程也能继续。
 - **整理知识库文档时保留原意**：先判断文档类型和分段配置，不以“删空行、少分块”为唯一目标。
 - **不同内容分别处理**：手册保持原顺序，问题分析按证据重组，混合文档按章节分流。
 - **结果可以复核**：代码、命令、数字等默认保护；另存正文，给出修改摘要和待确认项，检查结果按严重程度区分。
@@ -12,7 +12,7 @@
 
 | Skill | 适用任务 |
 |---|---|
-| [技能提炼器](skill-distiller/SKILL.md) | 教程、文章、帖子正文、指南转本地技能；支持多来源合并、来源追溯和已有技能更新 |
+| [技能提炼器](skill-distiller/SKILL.md) | 现成资料提炼，或从痛点自主创造解决方法并形成Skill；支持多来源合并、真实验收和已有技能更新 |
 | [知识库文档整理](knowledge-base-doc-authoring/SKILL.md) | 按类型和分段配置整理知识库文档，保护事实、代码和顺序 |
 
 账号发布相关技能另见 [公众号草稿](wechat-publish/SKILL.md)、[小红书](xhs-publish/SKILL.md) 和 [X](x-publish/SKILL.md)，使用前阅读各自的授权边界。
@@ -63,11 +63,17 @@
 
 ## 按任务使用
 
-### 把文章、教程或帖子转为 Skill
+### 从现成方法或用户痛点生成 Skill
 
 把 `skill-distiller/` 复制到目标工具的技能目录后，给 agent 一份链接、正文或本地文件：
 
 > 使用 skill-distiller，把这篇教程变成本地 skill。保留来源，检查已有技能是否重复，并用一份新输入验证效果。
+
+也可以直接提出麻烦，不提供教程：
+
+> 使用 skill-distiller。每次换Agent接手项目，我都要重复交代需求和进度。请自己设计并验证解决办法，把有效方法做成可复用Skill；没有现成方案也继续思考和实现。
+
+痛点入口先明确实际问题与成功标准，由 Agent 设计、实现并验证解法；有现成方法就合理使用，需要创造就自行设计。它不把找教程作为前置条件，也不把每个抱怨都包装成新技能。已有能力够用时直接复用或补充。详见[从痛点创造技能](skill-distiller/references/pain-points.md)。
 
 当前 agent 负责理解与编写；辅助工具仅使用 Python 3.10+ 标准库，负责公开网页或 Markdown/TXT/HTML 导入、中文分段、来源快照、文件检查和入库，不要求另配模型 API。先判断材料适合生成流程、工具调用还是参考技能；缺少方法的材料可直接跳过。
 
@@ -82,10 +88,18 @@ python skill-distiller/scripts/skill_distiller.py catalog --work "转换目录"
 
 详细参数见[辅助工具说明](skill-distiller/references/commands.md)。安装目标默认 Windows 当前用户的 `~/.dsh/skills`，其他系统的 `~/.agents/skills`；有既有统一目录时优先沿用，通过 `--root` 指定。不要覆盖同名技能。
 
-运行这项技能的 32 项标准库回归测试：
+没有外部材料时，把问题与验收目标写入本地文件，可参考[问题记录示例](examples/skill-distiller/problem-brief.md)，直接建立候选：
 
 ```powershell
-python -B -m unittest discover -s tests -p test_content_to_skill.py -v
+python skill-distiller/scripts/skill_distiller.py draft --name project-handoff --mode workflow --description "准备可验证的项目交接材料。" --problem examples/skill-distiller/problem-brief.md --work "痛点工作目录"
+```
+
+该命令只保存需求快照和候选骨架；解决问题、编写实现与使用验证仍由当前 Agent 完成。原始需求不能证明方案有效。自动搜集/发现后台、周期调度尚未内置。
+
+运行这项技能的标准库回归测试：
+
+```powershell
+python -B -m unittest discover -s tests -p test_skill_distiller.py -v
 ```
 
 ### 整理通用、问题分析或混合文档

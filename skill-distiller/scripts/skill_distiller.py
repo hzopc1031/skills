@@ -19,7 +19,7 @@ from urllib.parse import parse_qsl, quote, unquote, urljoin, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 sys.dont_write_bytecode = True
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 MANAGED_OWNERS = {"skill-distiller", "content-to-skill"}
 DEFAULT_ROOT = Path.home() / (".dsh" if sys.platform == "win32" else ".agents") / "skills"
 MAX_BYTES = 8 * 1024 * 1024
@@ -451,11 +451,26 @@ def draft(args) -> dict:
     if not NAME.fullmatch(args.name) or len(args.name) > 64:
         raise ValueError("invalid skill name")
     work = Path(args.work).resolve()
-    sources = list(dict.fromkeys(args.source))
-    records = [source_record(work, source_id)[1] for source_id in sources]
+    sources = list(dict.fromkeys(args.source or []))
     target = within(work / "candidates" / args.name, work)
     if target.exists():
         raise ValueError("candidate already exists; read and edit it explicitly")
+    problem = getattr(args, "problem", None)
+    problem_source = None
+    if problem is not None:
+        problem = Path(problem).resolve()
+        if not problem.is_file():
+            raise ValueError("--problem must be an existing local problem brief")
+        imported, code = ingest(argparse.Namespace(
+            inputs=[str(problem)], work=str(work), origin=None, title="痛点与目标记录",
+            author=None, published=None, encoding=None, refresh=False))
+        if code:
+            raise ValueError("problem brief ingestion failed: " + json.dumps(imported, ensure_ascii=False))
+        problem_source = imported["results"][0]["id"]
+        sources = list(dict.fromkeys([problem_source, *sources]))
+    if not sources:
+        raise ValueError("provide --source or a local --problem; no external tutorial is required for a problem")
+    records = [source_record(work, source_id)[1] for source_id in sources]
     target.mkdir(parents=True)
     (target / "references").mkdir()
     text = f"---\nname: {json.dumps(args.name)}\ndescription: {json.dumps(args.description, ensure_ascii=False)}\n---\n\n# {args.name}\n\nTODO: agent must write the reusable procedure, inputs, prerequisites and observable acceptance.\n\n来源：[资料出处](references/sources.md)。\n"
@@ -465,10 +480,11 @@ def draft(args) -> dict:
         origin = rec["origin"] if rec["origin"].startswith(("https://", "http://")) else "本地资料，原件保留于转换工作目录"
         links.append(f"\n- {rec['id']}：{rec['title']}；{origin}；作者：{rec['author'] or '未知'}；日期：{rec['published'] or '未知'}。\n")
     (target / "references" / "sources.md").write_text("".join(links), encoding="utf-8", newline="")
-    write_json(target / "evidence.json", {"schema_version": 1, "managed_by": "skill-distiller", "mode": args.mode,
+    entry = {"entry": "problem", "problem_source": problem_source} if problem_source else {"entry": "material"}
+    write_json(target / "evidence.json", {"schema_version": 1, "managed_by": "skill-distiller", "mode": args.mode, **entry,
                                          "sources": sources, "claims": [], "dependencies": [],
                                          "known_gaps": sorted({gap for rec in records for gap in rec["gaps"]})})
-    return {"candidate": str(target), "status": "scaffold_needs_agent_synthesis"}
+    return {"candidate": str(target), "status": "scaffold_needs_agent_synthesis", **entry}
 
 
 def validate(candidate: Path, work: Path | None = None, structure_only: bool = False) -> dict:
@@ -520,7 +536,13 @@ def validate(candidate: Path, work: Path | None = None, structure_only: bool = F
             if not isinstance(evidence.get("sources"), list) or not isinstance(evidence.get("claims"), list) or not evidence["sources"] or not evidence["claims"]:
                 raise ValueError("sources and claim-to-section mappings are required")
             source_map = {sid: source_record(work, sid) for sid in evidence["sources"]}
+            entry = evidence.get("entry", "material")
+            if entry not in {"material", "problem"}:
+                raise ValueError("invalid entry type")
+            if entry == "problem" and evidence.get("problem_source") not in source_map:
+                raise ValueError("problem entry must retain its problem source snapshot")
             sourced_claims = 0
+            problem_claims = 0
             for claim in evidence["claims"]:
                 if not isinstance(claim, dict):
                     raise ValueError("each claim must be a JSON object")
@@ -541,8 +563,12 @@ def validate(candidate: Path, work: Path | None = None, structure_only: bool = F
                 if not section or sha(relative_file(directory, section["file"]).read_bytes()) != section["sha256"]:
                     raise ValueError("referenced source section is missing or changed")
                 sourced_claims += 1
+                if claim["source_id"] == evidence.get("problem_source"):
+                    problem_claims += 1
             if not sourced_claims:
                 raise ValueError("at least one rule must be mapped to a source section")
+            if entry == "problem" and not problem_claims:
+                raise ValueError("at least one requirement must be mapped to the problem source")
             if not isinstance(evidence.get("dependencies", []), list):
                 raise ValueError("dependencies must be an array")
             for dependency in evidence.get("dependencies", []):
@@ -680,7 +706,8 @@ def parser() -> argparse.ArgumentParser:
     draft_p.add_argument("--name", required=True)
     draft_p.add_argument("--mode", choices=("workflow", "tool", "reference"), required=True)
     draft_p.add_argument("--description", required=True)
-    draft_p.add_argument("--source", action="append", required=True)
+    draft_p.add_argument("--source", action="append", default=[])
+    draft_p.add_argument("--problem", type=Path, help="local problem brief; an external tutorial is not required")
     for cmd in ("validate", "install", "fingerprint"):
         item = sub.add_parser(cmd)
         item.add_argument("candidate", type=Path)

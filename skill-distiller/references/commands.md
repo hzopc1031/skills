@@ -27,6 +27,18 @@ python "S/scripts/skill_distiller.py" draft --name csv-export-check --mode workf
 
 `--source` 可重复。只创建脚手架，不伪装成模型生成结果；agent 随后完成内容和证据。候选已有时拒绝覆盖。
 
+### 从痛点开始，不需要已有教程
+
+Agent 先在工作目录写一份本地问题记录，包含实际麻烦、已有输入、目标产物和可检查的成功标准，再执行：
+
+```text
+python "S/scripts/skill_distiller.py" draft --name project-handoff --mode workflow --description "根据项目当前状态准备可验证的交接材料，供新的Agent接续任务。" --problem "W/problem-brief.md" --work "W"
+```
+
+`--problem` 接受本地文本/Markdown/HTML 文件，自动保存需求快照并将其设为候选的 `problem_source`，不访问网络；不需要 `--source` 或一篇外部文章。两者可以组合：已有参考材料时额外传其 `--source`。缺少问题文件或所有输入都未提供时拒绝创建。
+
+返回的 `scaffold_needs_agent_synthesis` 表示仅有候选骨架。Agent 仍需自己设计、实现和验证解法，再填写可复用方法；命令本身不生成解决方案。需求规则关联问题快照，原创方法按 `inference` 记录理由与实际证据，不能用需求文字证明方案有效。详见[痛点入口](pain-points.md)。
+
 ## 检查与入库
 
 ```text

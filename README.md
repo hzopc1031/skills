@@ -13,7 +13,7 @@
 | Skill | 适用任务 |
 |---|---|
 | [技能提炼器](skill-distiller/SKILL.md) | 现成资料提炼，或从痛点自主创造解决方法并形成Skill；支持多来源合并、真实验收和已有技能更新 |
-| [知识库文档整理](knowledge-base-doc-authoring/SKILL.md) | 按类型和分段配置整理知识库文档，保护事实、代码和顺序 |
+| [知识库文档整理](knowledge-base-doc-authoring/SKILL.md) · [English guide](<knowledge-base-doc-authoring/README.en.md>) | 按类型和分段配置整理知识库文档，保护事实、代码和顺序 |
 
 账号发布相关技能另见 [公众号草稿](wechat-publish/SKILL.md)、[小红书](xhs-publish/SKILL.md) 和 [X](x-publish/SKILL.md)，使用前阅读各自的授权边界。
 
